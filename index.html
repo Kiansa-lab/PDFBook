@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baca PDF + OCR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --desk:#e9ecef; --paper:#ffffff; --ink:#1b2430; --muted:#5d6877; --line:#d3d8de;
+  --accent:#0f6e6b; --accent-ink:#ffffff; --done:#c98a1b; --danger:#b3372f;
+  --ui:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --read:'Literata',Georgia,'Times New Roman',serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --desk:#12161b; --paper:#1b2128; --ink:#e6e9ed; --muted:#9aa5b3; --line:#2c343e;
+    --accent:#4fb8b2; --accent-ink:#0b1a19; --done:#e0a73c; --danger:#ef7b72;
+  }
+}
+:root[data-theme="dark"]{
+  --desk:#12161b; --paper:#1b2128; --ink:#e6e9ed; --muted:#9aa5b3; --line:#2c343e;
+  --accent:#4fb8b2; --accent-ink:#0b1a19; --done:#e0a73c; --danger:#ef7b72;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--desk);color:var(--ink);font-family:var(--ui);font-size:16px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+
+.bar{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.6rem .9rem;background:var(--paper);border-bottom:1px solid var(--line)}
+.bar.sticky{position:sticky;top:0;z-index:5}
+.btn{border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:.45rem .8rem;min-height:38px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:500}
+.btn.danger{color:var(--danger)}
+.btn:disabled{opacity:.5;cursor:default}
+.grow{flex:1;min-width:0}
+.title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{color:var(--muted);font-size:.875rem}
+
+/* Perpustakaan */
+.lib{max-width:880px;margin:0 auto;padding:1.5rem 1rem 4rem}
+.lib h1{font-family:var(--read);font-size:1.9rem;margin:.5rem 0 .25rem;font-weight:600}
+.drop{margin:1.25rem 0;padding:2rem 1rem;border:2px dashed var(--line);border-radius:10px;text-align:center;background:var(--paper)}
+.drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--paper))}
+.books{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.books li{display:flex;gap:.75rem;align-items:center;padding:.85rem .25rem;border-bottom:1px solid var(--line)}
+.books .name{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meter{height:4px;background:var(--line);border-radius:2px;margin-top:.4rem;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--done)}
+.books button.open{background:none;border:0;text-align:left;padding:0;flex:1;min-width:0}
+
+/* Pembaca */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--paper);padding:.5rem 1.1rem;min-height:40px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.pager{display:flex;align-items:center;gap:.35rem}
+.pager input{width:4.2rem;text-align:center;border:1px solid var(--line);border-radius:6px;padding:.4rem;background:var(--paper);min-height:38px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--line);display:inline-block}
+.dot.on{background:var(--done)}
+.prog{padding:.5rem .9rem;background:var(--paper);border-bottom:1px solid var(--line);font-size:.875rem}
+.prog .track{height:6px;background:var(--line);border-radius:3px;margin-top:.35rem;overflow:hidden}
+.prog .fill{height:100%;width:0;background:var(--accent);transition:width .2s}
+
+.stage{padding:1rem .75rem 4rem}
+.orig{display:flex;justify-content:center}
+.orig canvas{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);max-width:100%;height:auto}
+.sheet{max-width:46rem;margin:0 auto;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:1.5rem 1.5rem 2rem}
+.sheet textarea{width:100%;min-height:70vh;border:0;background:transparent;resize:vertical;font-family:var(--read);font-size:var(--fs,1.1rem);line-height:1.75;outline:none;padding:0}
+.sheet .foot{display:flex;justify-content:space-between;color:var(--muted);font-size:.8125rem;margin-top:.75rem;border-top:1px solid var(--line);padding-top:.6rem}
+.empty{text-align:center;padding:3rem 1rem;max-width:30rem;margin:0 auto}
+.empty h2{font-family:var(--read);font-weight:600;margin:0 0 .5rem}
+select{border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:.4rem .5rem;min-height:38px}
+.toast{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);background:var(--ink);color:var(--desk);padding:.6rem 1rem;border-radius:8px;font-size:.9rem;z-index:20;max-width:90vw}
+</style>
+</head>
+<body>
+
+<!-- Perpustakaan -->
+<div id="viewLib">
+  <div class="lib">
+    <h1>Baca PDF dengan OCR</h1>
+    <p class="sub">Unggah buku PDF, scan halamannya jadi teks dengan Tesseract, lalu pindah antara tampilan asli dan teks kapan saja. Semua tersimpan di browser ini.</p>
+    <div class="drop" id="drop">
+      <p style="margin:0 0 .75rem">Tarik file PDF ke sini</p>
+      <button class="btn primary" id="pick">Pilih file PDF</button>
+      <input type="file" id="file" accept="application/pdf" hidden>
+    </div>
+    <ul class="books" id="books"></ul>
+    <p class="sub" id="libEmpty" hidden>Belum ada buku. Unggah PDF pertama kamu di atas.</p>
+  </div>
+</div>
+
+<!-- Pembaca -->
+<div id="viewRead" hidden>
+  <div class="bar sticky">
+    <button class="btn" id="back" aria-label="Kembali ke perpustakaan">Perpustakaan</button>
+    <div class="grow"><div class="title" id="bookTitle"></div><div class="sub" id="bookInfo"></div></div>
+    <div class="seg" role="group" aria-label="Tampilan halaman">
+      <button id="mOrig" aria-pressed="true">Asli</button>
+      <button id="mText" aria-pressed="false">Teks</button>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="pager">
+      <button class="btn" id="prev" aria-label="Halaman sebelumnya">&lsaquo;</button>
+      <input id="pageNo" type="number" min="1" inputmode="numeric" aria-label="Nomor halaman">
+      <span class="sub" id="pageTotal"></span>
+      <button class="btn" id="next" aria-label="Halaman berikutnya">&rsaquo;</button>
+      <span class="dot" id="dot" title="Halaman ini sudah di-scan"></span>
+    </div>
+    <div class="grow"></div>
+    <button class="btn" id="zoomOut" aria-label="Perkecil">A&minus;</button>
+    <button class="btn" id="zoomIn" aria-label="Perbesar">A+</button>
+    <select id="lang" aria-label="Bahasa OCR">
+      <option value="ind+eng">Indonesia + Inggris</option>
+      <option value="ind">Indonesia</option>
+      <option value="eng">Inggris</option>
+    </select>
+    <button class="btn primary" id="scanOne">Scan halaman ini</button>
+    <button class="btn" id="scanAll">Scan semua</button>
+    <button class="btn" id="exportTxt">Unduh .txt</button>
+  </div>
+  <div class="prog" id="prog" hidden>
+    <div id="progLabel"></div>
+    <div class="track"><div class="fill" id="progFill"></div></div>
+  </div>
+  <div class="stage">
+    <div class="orig" id="origBox"><canvas id="canvas"></canvas></div>
+    <div id="textBox" hidden>
+      <div class="empty" id="emptyBox" hidden>
+        <h2>Halaman ini belum di-scan</h2>
+        <p class="sub">Jalankan OCR untuk mengubah halaman ini jadi teks. Pertama kali, data bahasa akan diunduh dulu.</p>
+        <button class="btn primary" id="scanOne2">Scan halaman ini</button>
+      </div>
+      <div class="sheet" id="sheet" hidden>
+        <textarea id="ta" spellcheck="false" aria-label="Teks halaman"></textarea>
+        <div class="foot"><span id="saveState">Tersimpan</span><span id="charCount"></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- pdf.js worker (dimuat lewat blob agar lintas-domain aman) ---------- */
+const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(
+  new Blob(['importScripts("' + PDFJS_WORKER + '");'], {type:'text/javascript'}));
+
+/* ---------- IndexedDB ---------- */
+let dbp;
+function db(){
+  if(!dbp) dbp = new Promise((res,rej)=>{
+    const r = indexedDB.open('baca-pdf-ocr',1);
+    r.onupgradeneeded = () => { const d=r.result; d.createObjectStore('books',{keyPath:'id'}); d.createObjectStore('pages'); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function run(store, mode, fn){
+  const d = await db();
+  return new Promise((res,rej)=>{
+    const t = d.transaction(store, mode);
+    const rq = fn(t.objectStore(store));
+    t.oncomplete = () => res(rq ? rq.result : undefined);
+    t.onerror = t.onabort = () => rej(t.error);
+  });
+}
+const pageKey = (id,p) => id + ':' + String(p).padStart(5,'0');
+const rangeOf = id => IDBKeyRange.bound(id+':', id+':\uffff');
+const putBook   = b => run('books','readwrite', s => s.put(b));
+const getBook   = id => run('books','readonly', s => s.get(id));
+const allBooks  = () => run('books','readonly', s => s.getAll());
+const putPage   = (id,p,t) => run('pages','readwrite', s => s.put(t, pageKey(id,p)));
+const getPage   = (id,p) => run('pages','readonly', s => s.get(pageKey(id,p)));
+const delPage   = (id,p) => run('pages','readwrite', s => s.delete(pageKey(id,p)));
+const pageKeys  = id => run('pages','readonly', s => s.getAllKeys(rangeOf(id)));
+async function deleteBook(id){
+  await run('books','readwrite', s => s.delete(id));
+  await run('pages','readwrite', s => s.delete(rangeOf(id)));
+}
+
+/* ---------- State ---------- */
+let book=null, pdf=null, cur=1, mode='orig', zoom=1, fontScale=1.1;
+let done=new Set(), renderTask=null, renderToken=0;
+let scanning=false, cancelScan=false, busy=false;
+
+function toast(msg){
+  const t=$('#toast'); t.textContent=msg; t.hidden=false;
+  clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true, 3500);
+}
+
+/* ---------- Perpustakaan ---------- */
+async function showLibrary(){
+  book=null; pdf=null;
+  $('#viewRead').hidden=true; $('#viewLib').hidden=false;
+  const list = (await allBooks()).sort((a,b)=>b.added-a.added);
+  $('#libEmpty').hidden = list.length>0;
+  const ul=$('#books'); ul.innerHTML='';
+  for(const b of list){
+    const n=(await pageKeys(b.id)).length;
+    const li=document.createElement('li');
+    li.innerHTML =
+      '<button class="open" data-id="'+b.id+'"><div class="name">'+esc(b.name)+'</div>'+
+      '<div class="sub">'+b.pages+' halaman, '+n+' sudah di-scan</div>'+
+      '<div class="meter"><i style="width:'+Math.round(n/b.pages*100)+'%"></i></div></button>'+
+      '<button class="btn danger" data-del="'+b.id+'">Hapus</button>';
+    ul.appendChild(li);
+  }
+}
+$('#books').addEventListener('click', async e=>{
+  const open=e.target.closest('[data-id]'), del=e.target.closest('[data-del]');
+  if(open) openBook(open.dataset.id);
+  if(del && confirm('Hapus buku ini beserta semua teks hasil OCR?')){ await deleteBook(del.dataset.del); showLibrary(); }
+});
+
+async function addFile(file){
+  if(!file || (file.type!=='application/pdf' && !/\.pdf$/i.test(file.name))){ toast('File harus berformat PDF.'); return; }
+  try{
+    const buf = await file.arrayBuffer();
+    const doc = await pdfjsLib.getDocument({data: buf.slice(0)}).promise;
+    const existing = (await allBooks()).find(b=>b.name===file.name && b.size===file.size);
+    if(existing){ doc.destroy(); openBook(existing.id); return; }
+    const b = {id: crypto.randomUUID(), name: file.name, size: file.size, pages: doc.numPages, added: Date.now(), last: 1, mode: 'orig', blob: new Blob([buf],{type:'application/pdf'})};
+    doc.destroy();
+    await putBook(b);
+    openBook(b.id);
+  }catch(err){
+    console.error(err); toast('PDF tidak bisa dibuka. Pastikan file tidak rusak atau terkunci password.');
+  }
+}
+$('#pick').onclick = () => $('#file').click();
+$('#file').onchange = e => { addFile(e.target.files[0]); e.target.value=''; };
+const drop=$('#drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop', e=>addFile(e.dataTransfer.files[0]));
+
+/* ---------- Pembaca ---------- */
+async function openBook(id){
+  try{
+    book = await getBook(id);
+    pdf = await pdfjsLib.getDocument({data: await book.blob.arrayBuffer()}).promise;
+  }catch(err){ console.error(err); toast('Gagal membuka buku.'); return; }
+  done = new Set((await pageKeys(id)).map(k=>parseInt(k.split(':')[1],10)));
+  cur = Math.min(Math.max(book.last||1,1), book.pages);
+  mode = book.mode || 'orig';
+  zoom = 1;
+  $('#bookTitle').textContent = book.name;
+  $('#pageNo').max = book.pages;
+  $('#pageTotal').textContent = 'dari ' + book.pages;
+  updateInfo();
+  $('#viewLib').hidden=true; $('#viewRead').hidden=false;
+  setMode(mode, true);
+}
+function updateInfo(){ $('#bookInfo').textContent = done.size + ' dari ' + book.pages + ' halaman sudah jadi teks'; }
+
+async function setMode(m, force){
+  if(m===mode && !force) return;
+  mode=m;
+  $('#mOrig').setAttribute('aria-pressed', m==='orig');
+  $('#mText').setAttribute('aria-pressed', m==='text');
+  $('#origBox').hidden = m!=='orig';
+  $('#textBox').hidden = m!=='text';
+  $('#zoomIn').title = $('#zoomOut').title = m==='orig' ? 'Zoom halaman' : 'Ukuran huruf';
+  book.mode=m; putBook(book);
+  refresh();
+}
+$('#mOrig').onclick = () => setMode('orig');
+$('#mText').onclick = () => setMode('text');
+
+function go(n){
+  n = Math.min(Math.max(parseInt(n,10)||1,1), book.pages);
+  cur=n; book.last=n; putBook(book);
+  refresh();
+  window.scrollTo({top:0});
+}
+$('#prev').onclick = () => go(cur-1);
+$('#next').onclick = () => go(cur+1);
+$('#pageNo').onchange = e => go(e.target.value);
+document.addEventListener('keydown', e=>{
+  if($('#viewRead').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if(e.key==='ArrowLeft') go(cur-1);
+  if(e.key==='ArrowRight') go(cur+1);
+});
+$('#back').onclick = () => { cancelScan=true; showLibrary(); };
+
+$('#zoomIn').onclick = () => zoomBy(1);
+$('#zoomOut').onclick = () => zoomBy(-1);
+function zoomBy(d){
+  if(mode==='orig'){ zoom = Math.min(3, Math.max(.5, zoom + d*.15)); renderOriginal(); }
+  else { fontScale = Math.min(2, Math.max(.8, fontScale + d*.1)); $('#ta').style.setProperty('--fs', fontScale+'rem'); }
+}
+
+async function refresh(){
+  $('#pageNo').value = cur;
+  $('#dot').classList.toggle('on', done.has(cur));
+  $('#prev').disabled = cur<=1; $('#next').disabled = cur>=book.pages;
+  $('#scanOne').textContent = done.has(cur) ? 'Scan ulang halaman ini' : 'Scan halaman ini';
+  if(mode==='orig') renderOriginal(); else showText();
+}
+
+async function renderOriginal(){
+  const token=++renderToken;
+  if(renderTask){ try{renderTask.cancel();}catch(e){} }
+  const page = await pdf.getPage(cur);
+  if(token!==renderToken) return;
+  const base = page.getViewport({scale:1});
+  const avail = Math.min($('#origBox').clientWidth || window.innerWidth, 1100);
+  const scale = (avail / base.width) * zoom;
+  const vp = page.getViewport({scale});
+  const dpr = window.devicePixelRatio || 1;
+  const c = $('#canvas');
+  c.width = Math.floor(vp.width*dpr); c.height = Math.floor(vp.height*dpr);
+  c.style.width = Math.floor(vp.width)+'px'; c.style.height = Math.floor(vp.height)+'px';
+  renderTask = page.render({canvasContext: c.getContext('2d'), viewport: vp, transform:[dpr,0,0,dpr,0,0]});
+  try{ await renderTask.promise; }catch(e){ /* dibatalkan */ }
+}
+
+async function showText(){
+  const token=++renderToken;
+  const has = done.has(cur);
+  const txt = has ? await getPage(book.id, cur) : '';
+  if(token!==renderToken) return;
+  $('#emptyBox').hidden = has;
+  $('#sheet').hidden = !has;
+  $('#ta').value = txt || '';
+  $('#ta').style.setProperty('--fs', fontScale+'rem');
+  $('#saveState').textContent = 'Tersimpan';
+  $('#charCount').textContent = (txt||'').length + ' karakter';
+}
+
+/* Simpan hasil suntingan teks secara otomatis */
+let saveTimer=null;
+$('#ta').addEventListener('input', ()=>{
+  $('#saveState').textContent = 'Menyimpan...';
+  $('#charCount').textContent = $('#ta').value.length + ' karakter';
+  const pageAtEdit=cur, id=book.id, val=$('#ta').value;
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{
+    await putPage(id, pageAtEdit, val);
+    if(book && book.id===id && pageAtEdit===cur) $('#saveState').textContent='Tersimpan';
+  }, 600);
+});
+
+/* ---------- OCR (Tesseract.js) ---------- */
+let worker=null, workerLang=null, progCtx='';
+async function getWorker(lang){
+  if(worker && workerLang===lang) return worker;
+  if(worker){ await worker.terminate(); worker=null; }
+  setProg(0, 'Menyiapkan mesin OCR dan data bahasa...');
+  worker = await Tesseract.createWorker(lang, 1, {
+    logger: m => {
+      if(m.status==='recognizing text') setProg(m.progress, progCtx + ' (' + Math.round(m.progress*100) + '%)');
+      else if(/loading|initializ/.test(m.status)) setProg(m.progress||0, 'Menyiapkan OCR: ' + m.status);
+    }
+  });
+  workerLang = lang;
+  return worker;
+}
+function setProg(frac, label){
+  $('#prog').hidden=false;
+  $('#progLabel').textContent=label;
+  $('#progFill').style.width = Math.round(Math.max(0,Math.min(1,frac))*100)+'%';
+}
+function hideProg(){ $('#prog').hidden=true; }
+
+async function ocrPage(n, label){
+  const w = await getWorker($('#lang').value);
+  const page = await pdf.getPage(n);
+  const b = page.getViewport({scale:1});
+  const scale = Math.max(1.5, Math.min(3, 2800/Math.max(b.width,b.height)));
+  const vp = page.getViewport({scale});
+  const c = document.createElement('canvas');
+  c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height);
+  await page.render({canvasContext: ctx, viewport: vp}).promise;
+  progCtx = label;
+  const { data } = await w.recognize(c);
+  c.width = c.height = 0;
+  const text = (data.text||'').trim();
+  await putPage(book.id, n, text);
+  done.add(n);
+  updateInfo();
+  if(n===cur) refresh();
+  return text;
+}
+
+async function scanCurrent(){
+  if(busy) return;
+  busy=true; setBusy(true);
+  const id=book.id, n=cur;
+  try{
+    await ocrPage(n, 'Membaca halaman ' + n);
+    toast('Halaman ' + n + ' sudah jadi teks.');
+    if(mode==='orig') { /* tetap di tampilan asli */ }
+  }catch(err){ console.error(err); toast('OCR gagal. Cek koneksi internet untuk mengunduh data bahasa.'); }
+  finally{ busy=false; setBusy(false); hideProg(); }
+}
+$('#scanOne').onclick = scanCurrent;
+$('#scanOne2').onclick = scanCurrent;
+
+async function scanAll(){
+  if(scanning){ cancelScan=true; $('#scanAll').textContent='Menghentikan...'; return; }
+  if(busy) return;
+  const todo=[]; for(let p=1;p<=book.pages;p++) if(!done.has(p)) todo.push(p);
+  if(!todo.length){ toast('Semua halaman sudah di-scan.'); return; }
+  scanning=true; cancelScan=false; busy=true; setBusy(true);
+  $('#scanAll').textContent='Hentikan scan'; $('#scanAll').disabled=false;
+  let ok=0;
+  try{
+    for(let i=0;i<todo.length;i++){
+      if(cancelScan) break;
+      const p=todo[i];
+      try{
+        await ocrPage(p, 'Halaman ' + p + ' (' + (i+1) + ' dari ' + todo.length + ' yang tersisa)');
+        ok++;
+      }catch(err){ console.error(err); toast('Halaman ' + p + ' gagal di-scan, dilewati.'); }
+    }
+  } finally {
+    scanning=false; busy=false; setBusy(false); hideProg();
+    $('#scanAll').textContent='Scan semua';
+    toast(cancelScan ? ok + ' halaman selesai, scan dihentikan.' : ok + ' halaman selesai di-scan.');
+    cancelScan=false;
+  }
+}
+$('#scanAll').onclick = scanAll;
+function setBusy(b){
+  ['scanOne','scanOne2','exportTxt','back'].forEach(id=>{ const el=$('#'+id); if(el) el.disabled=b; });
+  $('#lang').disabled=b;
+  if(!scanning) $('#scanAll').disabled=b;
+}
+
+/* ---------- Ekspor ---------- */
+$('#exportTxt').onclick = async ()=>{
+  if(!done.size){ toast('Belum ada halaman yang di-scan.'); return; }
+  const parts=[];
+  for(let p=1;p<=book.pages;p++){
+    if(done.has(p)) parts.push('--- Halaman ' + p + ' ---\n' + (await getPage(book.id,p)||''));
+  }
+  const url = URL.createObjectURL(new Blob([parts.join('\n\n')], {type:'text/plain;charset=utf-8'}));
+  const a=document.createElement('a');
+  a.href=url; a.download=book.name.replace(/\.pdf$/i,'') + '.txt';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
+};
+
+window.addEventListener('resize', ()=>{ if(book && mode==='orig') renderOriginal(); });
+showLibrary();
+})();
+</script>
+</body>
+</html>
