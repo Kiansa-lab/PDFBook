@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baca PDF + OCR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --desk:#e9ecef; --paper:#ffffff; --ink:#1b2430; --muted:#5d6877; --line:#d3d8de;
+  --accent:#0f6e6b; --accent-ink:#ffffff; --done:#c98a1b; --danger:#b3372f;
+  --ui:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --read:'Literata',Georgia,'Times New Roman',serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --desk:#12161b; --paper:#1b2128; --ink:#e6e9ed; --muted:#9aa5b3; --line:#2c343e;
+    --accent:#4fb8b2; --accent-ink:#0b1a19; --done:#e0a73c; --danger:#ef7b72;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--desk);color:var(--ink);font-family:var(--ui);font-size:16px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+
+/* ===== Tiga baris menu ===== */
+#top{position:sticky;top:0;z-index:10;background:var(--paper);border-bottom:1px solid var(--line)}
+.r1{padding:.5rem .9rem .15rem;min-width:0}
+.title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{color:var(--muted);font-size:.8125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r2{position:relative;display:flex;gap:.3rem;overflow-x:auto;padding:.4rem .9rem;scrollbar-width:thin;min-height:50px;align-items:center}
+.hint{color:var(--muted);font-size:.875rem;white-space:nowrap}
+.pg{flex:0 0 auto;min-width:2.6rem;height:38px;padding:0 .5rem;border:1px solid var(--line);background:var(--paper);border-radius:6px;font-variant-numeric:tabular-nums}
+.pg:hover{border-color:var(--accent)}
+.pg.done{box-shadow:inset 0 -3px 0 var(--done)}
+.pg[aria-current="page"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.r3{display:flex;gap:.5rem;align-items:center;overflow-x:auto;padding:.4rem .9rem .55rem;scrollbar-width:none}
+.r3::-webkit-scrollbar{display:none}
+.btn{flex:0 0 auto;white-space:nowrap;border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:.4rem .8rem;min-height:38px}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:500}
+.btn.danger{color:var(--danger)}
+.btn.sm{min-height:32px;padding:.2rem .6rem;font-size:.875rem}
+.btn:disabled,.seg button:disabled{opacity:.45}
+.seg{flex:0 0 auto;display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--paper);padding:.4rem 1rem;min-height:38px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.seg button[aria-pressed="true"]:disabled{opacity:.6}
+.zoom{flex:0 0 auto;display:inline-flex;align-items:center;gap:.25rem}
+.zoom span{min-width:3rem;text-align:center;font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.progline{height:3px}
+.progline i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+
+/* ===== Menu popup ===== */
+.menu{position:fixed;z-index:30;min-width:15rem;max-width:calc(100vw - 16px);max-height:70vh;overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:.35rem}
+.mi{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:.55rem .7rem}
+.mi:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
+.mi:disabled{opacity:.45}
+.mi .lbl{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mi small{display:block;color:var(--muted);font-size:.8125rem}
+.mi.cur .lbl{color:var(--accent);font-weight:600}
+.sep{height:1px;background:var(--line);margin:.35rem 0}
+.brow{display:flex;align-items:center;gap:.25rem}
+.brow .mi{flex:1;min-width:0}
+.lrow{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.45rem .7rem}
+select{border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:.35rem .5rem;min-height:36px}
+
+/* ===== Isi buku ===== */
+.stage{padding:1rem .75rem 4rem}
+.blank{max-width:40rem;margin:0 auto;aspect-ratio:1/1.3;background:var(--paper);border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.15);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.9rem;text-align:center;padding:1rem}
+.blank h2,.sheet h2{font-family:var(--read);font-weight:600;margin:0;font-size:1.25rem}
+.blank p,.sheet p{margin:0;color:var(--muted);max-width:26rem}
+#vOrig{overflow-x:auto;text-align:center}
+#pageImg{display:block;margin:0 auto;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.loading{max-width:40rem;margin:0 auto;aspect-ratio:1/1.3;background:var(--paper);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.sheet{max-width:46rem;margin:0 auto;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:1.5rem 1.5rem 2rem}
+.sheet.center{display:flex;flex-direction:column;align-items:center;gap:.9rem;text-align:center;padding:3rem 1.5rem}
+.sheet textarea{width:100%;min-height:70vh;border:0;background:transparent;resize:vertical;font-family:var(--read);font-size:var(--fs,1.1rem);line-height:1.75;outline:none;padding:0}
+.sheet .foot{display:flex;justify-content:space-between;color:var(--muted);font-size:.8125rem;margin-top:.75rem;border-top:1px solid var(--line);padding-top:.6rem}
+.toast{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);background:var(--ink);color:var(--desk);padding:.6rem 1rem;border-radius:8px;font-size:.9rem;z-index:40;max-width:90vw}
+.infos{display:flex;flex-wrap:wrap;gap:0 1rem}
+.progline i{height:2px}
+#cacheFill{background:var(--done)}
+.pg{--sv:var(--accent)}
+.pg[aria-current="page"]{--sv:var(--accent-ink)}
+.pg.saved{box-shadow:inset 0 3px 0 var(--sv)}
+.pg.done{box-shadow:inset 0 -3px 0 var(--done)}
+.pg.saved.done{box-shadow:inset 0 3px 0 var(--sv),inset 0 -3px 0 var(--done)}
+#reader{white-space:pre-wrap;line-height:1.75;font-size:var(--fs,1.1rem)}
+#reader,.sheet textarea{font-family:var(--ff,var(--read))}
+.ck.on{background:color-mix(in srgb,var(--accent) 24%,transparent);border-radius:3px}
+body.imm #top,body.imm #bottom{display:none!important}
+body.imm .stage{padding:0;min-height:100dvh;display:flex;align-items:center;justify-content:center}
+body.imm #vOrig{overflow:hidden}
+body.imm #pageImg{width:auto!important;max-width:100vw;max-height:100dvh;box-shadow:none}
+body.imm #vText{width:100%}
+body.imm .sheet{border:0}
+body.txt .stage{padding-bottom:7rem}
+#hud{position:fixed;right:.6rem;bottom:.6rem;background:rgba(0,0,0,.55);color:#fff;font-size:.75rem;padding:.2rem .55rem;border-radius:999px;z-index:5;pointer-events:none}
+#bottom{position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--paper);border-top:1px solid var(--line)}
+.bbar{display:flex;gap:.5rem;padding:.5rem .9rem calc(.5rem + env(safe-area-inset-bottom));overflow-x:auto;justify-content:center}
+#panel{border-bottom:1px solid var(--line);max-width:46rem;margin:0 auto}
+.ph{display:flex;justify-content:space-between;align-items:center;padding:.5rem .9rem}
+#pBody{max-height:52dvh;overflow:auto;padding:0 .9rem .8rem;display:flex;flex-direction:column;gap:.5rem}
+.prow{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.prow input[type=range]{flex:1;min-width:8rem}
+.prow input:not([type=range]):not([type=checkbox]){flex:1;min-width:7rem;border:1px solid var(--line);border-radius:6px;padding:.4rem;background:var(--paper)}
+.chk{display:flex;gap:.5rem;align-items:center}
+.pitem{display:flex;gap:.4rem;align-items:center}
+.pitem .mi{flex:1;border:1px solid var(--line)}
+.pitem .mi.cur{border-color:var(--accent)}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);overflow:auto;padding:1rem}
+.mbox{max-width:46rem;margin:0 auto;background:var(--paper);border-radius:10px;padding:.5rem .9rem 1rem;display:flex;flex-direction:column;gap:.6rem}
+.awrap{position:relative;max-width:640px;width:100%;margin:0 auto;touch-action:none;user-select:none}
+#aImg{width:100%;display:block;background:#fff}
+#aSel{position:absolute;border:2px solid var(--accent);background:rgba(15,110,107,.2);pointer-events:none}
+#aSel::after{content:"";position:absolute;right:-7px;bottom:-7px;width:14px;height:14px;background:var(--accent);border-radius:3px}
+.arow{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.arow label{display:flex;gap:.3rem;align-items:center;font-size:.875rem}
+.arow input{width:5.5rem;border:1px solid var(--line);border-radius:6px;padding:.35rem;background:var(--paper)}
+.toast{z-index:60}
+</style>
+</head>
+<body>
+
+<header id="top">
+  <div class="r1">
+    <div class="title" id="bookTitle">Belum ada buku</div>
+    <div class="infos"><div class="sub" id="infoImg">Masukkan PDF untuk mulai membaca</div><div class="sub" id="infoOcr"></div></div>
+  </div>
+  <nav class="r2" id="pages" aria-label="Pilih halaman"></nav>
+  <div class="r3" id="tools">
+    <button class="btn primary" id="btnScan" aria-haspopup="menu" aria-expanded="false" disabled>Scan &#9662;</button>
+    <div class="seg" role="group" aria-label="Tampilan halaman">
+      <button id="mOrig" aria-pressed="true" disabled>Asli</button>
+      <button id="mText" aria-pressed="false" disabled>Teks</button>
+    </div>
+    <div class="zoom" role="group" aria-label="Perbesar atau perkecil">
+      <button class="btn" id="zOut" aria-label="Perkecil" disabled>A&minus;</button>
+      <span id="zLabel">100%</span>
+      <button class="btn" id="zIn" aria-label="Perbesar" disabled>A+</button>
+    </div>
+    <button class="btn" id="btnBooks" aria-haspopup="menu" aria-expanded="false">Buku &#9662;</button>
+    <button class="btn" id="btnMore" aria-haspopup="menu" aria-expanded="false" disabled>Lainnya &#9662;</button>
+  </div>
+  <div class="progline"><i id="progFill"></i><i id="cacheFill"></i></div>
+</header>
+
+<main class="stage" id="stage">
+  <!-- Buku kosong -->
+  <div class="blank" id="vEmpty">
+    <h2>Buku masih kosong</h2>
+    <p>Masukkan file PDF, lalu halamannya bisa dibaca dan di-scan jadi teks.</p>
+    <button class="btn primary" id="addPdf">Masukkan PDF</button>
+  </div>
+  <!-- Tampilan asli -->
+  <div id="vOrig" hidden>
+    <div class="loading" id="imgLoading" hidden>Memuat halaman...</div>
+    <img id="pageImg" alt="Halaman buku" hidden>
+  </div>
+  <!-- Tampilan teks -->
+  <div id="vText" hidden>
+    <div class="sheet center" id="textEmpty" hidden>
+      <h2>Halaman ini belum di-scan</h2>
+      <p>Jalankan OCR untuk mengubah halaman ini jadi teks. Pertama kali, data bahasa akan diunduh dulu.</p>
+      <button class="btn primary" id="scanOne2">Scan halaman ini</button>
+    </div>
+    <div class="sheet" id="textSheet" hidden>
+      <div id="reader"></div><textarea id="ta" spellcheck="false" aria-label="Teks halaman" hidden></textarea>
+      <div class="foot"><span id="saveState">Tersimpan</span><span id="charCount"></span></div>
+    </div>
+  </div>
+</main>
+
+<div class="menu" id="menu" role="menu" hidden></div>
+<footer id="bottom" hidden>
+  <div id="panel" hidden><div class="ph"><b id="pTitle"></b><button class="btn sm" id="pClose">Tutup</button></div><div id="pBody"></div></div>
+  <div class="bbar"><button class="btn" data-p="edit">Editor</button><button class="btn" data-p="font">Font</button><button class="btn" data-p="size">Ukuran</button><button class="btn" data-p="voice">Suara</button><button class="btn primary" id="bPlay">Baca</button></div>
+</footer>
+<div class="modal" id="areaModal" hidden><div class="mbox">
+  <div class="ph" style="padding:0"><b>Area scan</b><button class="btn sm" id="aClose">Tutup</button></div>
+  <div class="sub" style="white-space:normal">Seret di atas halaman untuk membuat kotak, seret kotak untuk memindahkan, seret titik kanan bawah untuk mengubah ukuran. OCR hanya membaca isi kotak. Angka dalam px dari gambar halaman.</div>
+  <div class="awrap" id="aWrap"><img id="aImg" alt="Halaman"><div id="aSel"></div></div>
+  <div class="arow"><label>X <input type="number" id="aX"></label><label>Y <input type="number" id="aY"></label><label>Lebar <input type="number" id="aW"></label><label>Tinggi <input type="number" id="aH"></label></div>
+  <div class="arow"><button class="btn primary" id="aSave">Simpan area</button><button class="btn" id="aScan">Simpan dan scan halaman ini</button><button class="btn danger" id="aReset">Hapus area</button></div>
+</div></div>
+<div id="hud" hidden></div>
+<input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" hidden>
+<input type="file" id="file" accept="application/pdf" hidden>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ls = {
+  get(k,d){ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+
+/* ---------- pdf.js worker (lewat blob agar lintas-domain aman) ---------- */
+const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(
+  new Blob(['importScripts("' + PDFJS_WORKER + '");'], {type:'text/javascript'}));
+
+/* ---------- IndexedDB: books, pages (teks), images (tampilan asli) ---------- */
+let dbp;
+function db(){
+  if(!dbp) dbp = new Promise((res,rej)=>{
+    const r = indexedDB.open('baca-pdf-ocr', 3);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if(!d.objectStoreNames.contains('books'))  d.createObjectStore('books',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('pages'))  d.createObjectStore('pages');
+      if(!d.objectStoreNames.contains('images')) d.createObjectStore('images');
+      if(!d.objectStoreNames.contains('fonts'))  d.createObjectStore('fonts');
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function run(store, mode, fn){
+  const d = await db();
+  return new Promise((res,rej)=>{
+    const t = d.transaction(store, mode);
+    const rq = fn(t.objectStore(store));
+    t.oncomplete = () => res(rq ? rq.result : undefined);
+    t.onerror = t.onabort = () => rej(t.error);
+  });
+}
+const pageKey = (id,p) => id + ':' + String(p).padStart(5,'0');
+const pageOf  = key => parseInt(key.split(':')[1],10);
+const rangeOf = id => IDBKeyRange.bound(id+':', id+':\uffff');
+const putBook  = b => run('books','readwrite', s => s.put(b));
+const getBook  = id => run('books','readonly', s => s.get(id));
+const allBooks = () => run('books','readonly', s => s.getAll());
+const putText  = (id,p,t) => run('pages','readwrite', s => s.put(t, pageKey(id,p)));
+const delText  = (id,p) => run('pages','readwrite', s => s.delete(pageKey(id,p)));
+const textKeys = id => run('pages','readonly', s => s.getAllKeys(rangeOf(id)));
+const imgKeys  = id => run('images','readonly', s => s.getAllKeys(rangeOf(id)));
+async function loadTexts(id){
+  const d = await db();
+  return new Promise((res,rej)=>{
+    const m = new Map();
+    const t = d.transaction('pages','readonly');
+    const rq = t.objectStore('pages').openCursor(rangeOf(id));
+    rq.onsuccess = () => { const c=rq.result; if(c){ m.set(pageOf(c.key), c.value); c.continue(); } };
+    t.oncomplete = () => res(m);
+    t.onerror = () => rej(t.error);
+  });
+}
+async function wipeBook(id){
+  await run('books','readwrite',  s => s.delete(id));
+  await run('pages','readwrite',  s => s.delete(rangeOf(id)));
+  await run('images','readwrite', s => s.delete(rangeOf(id)));
+}
+
+/* ---------- State ---------- */
+let book=null, pdf=null, cur=1, mode=ls.get('mode','orig')==='text'?'text':'orig';
+let zoom=parseFloat(ls.get('zoom','1'))||1, fontScale=parseFloat(ls.get('fs','1.1'))||1.1;
+let lang=ls.get('lang','ind+eng');
+let texts=new Map(), imgSaved=new Set(), pageBtns=[], activeIdx=0;
+let job=null, cancelScan=false, scanLabel='';
+let showToken=0, bgGen=0, bgPage=0, editing=false, immersive=false, panel=null;
+const imgBad=new Set();
+const urlCache=new Map(); // halaman -> object URL (disimpan di memori)
+
+function toast(msg){
+  const t=$('#toast'); t.textContent=msg; t.hidden=false;
+  clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true, 3500);
+}
+
+/* ---------- Tampilan: status tombol dan info ---------- */
+function applyState(){
+  const has=!!book;
+  $('#bookTitle').textContent = has ? book.name : 'Belum ada buku';
+  ['mOrig','mText','zOut','zIn','btnMore'].forEach(id => $('#'+id).disabled = !has);
+  const bs=$('#btnScan');
+  bs.disabled = !has || job==='one';
+  bs.innerHTML = job==='all' ? 'Hentikan' : job==='one' ? 'Memproses...' : 'Scan &#9662;';
+  $('#mOrig').setAttribute('aria-pressed', mode==='orig');
+  $('#mText').setAttribute('aria-pressed', mode==='text');
+  $('#vEmpty').hidden = has;
+  $('#vOrig').hidden = !(has && mode==='orig');
+  $('#vText').hidden = !(has && mode==='text');
+  $('#zIn').title = $('#zOut').title = mode==='orig' ? 'Zoom halaman' : 'Ukuran huruf teks';
+  document.body.classList.toggle('imm',immersive); document.body.classList.toggle('txt',has&&mode==='text');
+  $('#bottom').hidden=!(has&&mode==='text'); setBottom();
+  updateInfo();
+}
+function updateInfo(){
+  const a=$('#infoImg'), o=$('#infoOcr');
+  if(!book){ a.textContent='Masukkan PDF untuk mulai membaca'; o.textContent=''; $('#cacheFill').style.width='0'; return; }
+  const n=book.pages, sv=imgSaved.size;
+  const bad=[...imgBad].filter(k=>k.startsWith(book.id+':')).length;
+  a.textContent='Tampilan asli: '+(sv>=n ? 'semua '+n+' halaman tersimpan' : sv+'/'+n+' tersimpan'+(bgPage?', menyimpan hal. '+bgPage:''))+(bad?', '+bad+' gagal disimpan'+(/Quota/i.test(saveErr)?' (penyimpanan browser penuh)':''):'');
+  o.textContent='Teks OCR: '+texts.size+'/'+n+' selesai'+(scanLabel?', '+scanLabel:'');
+  $('#cacheFill').style.width=(sv>=n?0:sv/n*100)+'%';
+}
+
+/* ---------- Baris tombol halaman ---------- */
+function buildPages(){
+  const nav=$('#pages'); nav.innerHTML=''; pageBtns=[]; activeIdx=0;
+  if(!book){
+    nav.innerHTML='<span class="hint">Nomor halaman muncul di sini setelah PDF dimasukkan</span>';
+    return;
+  }
+  const f=document.createDocumentFragment();
+  for(let i=1;i<=book.pages;i++){
+    const b=document.createElement('button');
+    b.className='pg'+(texts.has(i)?' done':'')+(imgSaved.has(i)?' saved':'');
+    b.textContent=i; b.dataset.p=i;
+    b.setAttribute('aria-label','Halaman '+i);
+    pageBtns[i]=b; f.appendChild(b);
+  }
+  nav.appendChild(f);
+}
+$('#pages').addEventListener('click', e=>{
+  const b=e.target.closest('.pg'); if(b) go(parseInt(b.dataset.p,10));
+});
+$('#pages').addEventListener('wheel', e=>{
+  const nav=e.currentTarget;
+  if(Math.abs(e.deltaY)>Math.abs(e.deltaX) && nav.scrollWidth>nav.clientWidth){ nav.scrollLeft+=e.deltaY; e.preventDefault(); }
+},{passive:false});
+function updateActive(){
+  const prev=pageBtns[activeIdx]; if(prev) prev.removeAttribute('aria-current');
+  const b=pageBtns[cur];
+  if(b){
+    b.setAttribute('aria-current','page');
+    const nav=$('#pages');
+    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    nav.scrollTo({left: b.offsetLeft-(nav.clientWidth-b.offsetWidth)/2, behavior: reduce?'auto':'smooth'});
+  }
+  activeIdx=cur;
+}
+function markDone(n,on){ const b=pageBtns[n]; if(b) b.classList.toggle('done', on); }
+function markSaved(n){ const b=pageBtns[n]; if(b) b.classList.add('saved'); }
+
+/* ---------- Buka / tutup buku ---------- */
+async function openBook(id){
+  if(job){ toast('Hentikan scan dulu sebelum ganti buku.'); return; }
+  let rec, doc;
+  try{
+    rec = await getBook(id);
+    if(!rec) throw new Error('hilang');
+    doc = await pdfjsLib.getDocument({data: await rec.blob.arrayBuffer()}).promise;
+  }catch(err){ console.error(err); toast('Gagal membuka buku.'); return; }
+  await flushSave();
+  unloadBook(true);
+  book=rec; pdf=doc;
+  texts = await loadTexts(id);
+  imgSaved = new Set((await imgKeys(id)).map(pageOf));
+  cur = Math.min(Math.max(parseInt(ls.get('last:'+id,'1'),10)||1,1), book.pages);
+  ls.set('lastBook', id);
+  buildPages(); applyState(); refresh();
+  bgCache();
+}
+function unloadBook(keepUI){
+  ttsStop(); editing=false; bgPage=0; bgGen++;
+  for(const u of urlCache.values()) URL.revokeObjectURL(u);
+  urlCache.clear();
+  if(pdf){ try{ pdf.destroy(); }catch(e){} }
+  book=null; pdf=null; texts=new Map(); imgSaved=new Set();
+  if(!keepUI){ buildPages(); applyState(); }
+}
+async function removeBook(id){
+  const was = book && book.id===id;
+  await wipeBook(id);
+  ls.del('last:'+id);
+  if(was){ ls.del('lastBook'); unloadBook(); }
+  toast('Buku dihapus.');
+}
+
+async function addFile(file){
+  if(!file) return;
+  if(file.type!=='application/pdf' && !/\.pdf$/i.test(file.name)){ toast('File harus berformat PDF.'); return; }
+  if(job){ toast('Hentikan scan dulu sebelum memasukkan PDF baru.'); return; }
+  try{
+    const buf = await file.arrayBuffer();
+    const test = await pdfjsLib.getDocument({data: buf.slice(0)}).promise;
+    const pages = test.numPages; test.destroy();
+    const same = (await allBooks()).find(b=>b.name===file.name && b.size===file.size);
+    if(same){ openBook(same.id); return; }
+    const rec = {id: crypto.randomUUID(), name: file.name, size: file.size, pages, added: Date.now(), blob: new Blob([buf],{type:'application/pdf'})};
+    await putBook(rec);
+    openBook(rec.id);
+  }catch(err){
+    console.error(err); toast('PDF tidak bisa dibuka. Pastikan file tidak rusak atau terkunci password.');
+  }
+}
+$('#addPdf').onclick = () => $('#file').click();
+$('#file').onchange = e => { addFile(e.target.files[0]); e.target.value=''; };
+['dragover','drop'].forEach(ev=>document.addEventListener(ev, e=>{
+  if(!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+  e.preventDefault();
+  if(ev==='drop') addFile(e.dataTransfer.files[0]);
+}));
+
+/* ---------- Navigasi ---------- */
+function go(n,keep){
+  if(!book) return;
+  n = Math.min(Math.max(parseInt(n,10)||1,1), book.pages);
+  if(n===cur) return;
+  if(!keep) ttsStop();
+  flushSave();
+  cur=n; ls.set('last:'+book.id, n); hud();
+  refresh();
+  window.scrollTo({top:0});
+}
+document.addEventListener('keydown', e=>{
+  if(!book || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if(e.key==='ArrowLeft') go(cur-1);
+  if(e.key==='ArrowRight') go(cur+1);
+  if(e.key==='Escape') closeMenu();
+});
+function setMode(m){
+  if(!book || m===mode) return;
+  ttsStop(); mode=m; ls.set('mode',m);
+  applyState(); refresh();
+}
+$('#mOrig').onclick = () => setMode('orig');
+$('#mText').onclick = () => setMode('text');
+
+function zoomBy(d){
+  if(!book) return;
+  if(mode==='orig'){ zoom=Math.min(2,Math.max(.5,Math.round((zoom+d*.1)*100)/100)); ls.set('zoom',zoom); sizeImage(); }
+  else setFont(fontScale+d*.11);
+  updateZoomLabel();
+}
+function updateZoomLabel(){
+  $('#zLabel').textContent = mode==='orig' ? Math.round(zoom*100)+'%' : Math.round(fontScale/1.1*100)+'%';
+}
+$('#zIn').onclick = () => zoomBy(1);
+$('#zOut').onclick = () => zoomBy(-1);
+
+function refresh(){
+  if(!book) return;
+  updateActive(); updateZoomLabel();
+  if(mode==='orig') showOriginal(); else showText();
+}
+
+/* ---------- Halaman asli: dirender sekali, disimpan, lalu dipakai ulang ---------- */
+const QL={h:[1000,.62],n:[1400,.74],t:[1800,.84]}; let ql=ls.get('ql','h'); if(!QL[ql]) ql='h';
+const WEBP=document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp');
+let saveErr='';
+const pend = new Map();
+function getBlob(n){
+  const id=book.id, doc=pdf, key=pageKey(id,n);
+  if(pend.has(key)) return pend.get(key);
+  const pr=(async()=>{
+    let b = await run('images','readonly', s => s.get(key));
+    if(b) return b;
+    const page = await doc.getPage(n);
+    const v0 = page.getViewport({scale:1});
+    const vp = page.getViewport({scale: QL[ql][0]/v0.width});
+    const c = document.createElement('canvas');
+    c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+    const ctx=c.getContext('2d');
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:ctx, viewport:vp}).promise;
+    b = await new Promise(r=>c.toBlob(r,WEBP?'image/webp':'image/jpeg',QL[ql][1]));
+    c.width=c.height=0;
+    try{
+      await run('images','readwrite', s => s.put(b,key));
+      if(book && book.id===id){ imgSaved.add(n); markSaved(n); updateInfo(); }
+    }catch(err){ imgBad.add(key); saveErr=(err&&err.name)||'gagal'; if(book&&book.id===id) updateInfo(); }
+    return b;
+  })();
+  pend.set(key,pr);
+  const clean=()=>pend.delete(key);
+  pr.then(clean,clean);
+  return pr;
+}
+function remember(n,url){
+  urlCache.delete(n); urlCache.set(n,url);
+  if(urlCache.size>30){
+    for(const [k,u] of urlCache){ if(k!==cur){ URL.revokeObjectURL(u); urlCache.delete(k); break; } }
+  }
+}
+function sizeImage(){
+  const img=$('#pageImg');
+  if(img.hidden) return;
+  const base=Math.min($('#vOrig').clientWidth||window.innerWidth, 900);
+  img.style.width=Math.round(base*zoom)+'px';
+}
+function setImg(url){
+  const img=$('#pageImg');
+  img.src=url; img.hidden=false; $('#imgLoading').hidden=true;
+  sizeImage();
+}
+async function showOriginal(){
+  const n=cur, token=++showToken;
+  const hit=urlCache.get(n);
+  if(hit){ setImg(hit); }
+  else{
+    $('#pageImg').hidden=true; $('#imgLoading').hidden=false; $('#imgLoading').textContent='Memuat halaman...';
+    let blob;
+    try{ blob=await getBlob(n); }
+    catch(err){ if(token===showToken){ $('#imgLoading').textContent='Halaman ini gagal dimuat.'; } return; }
+    if(token!==showToken) return;
+    const url=URL.createObjectURL(blob); remember(n,url); setImg(url);
+  }
+  [1,-1,2].forEach(d=>{ const m=n+d; if(m>=1 && m<=book.pages && !imgSaved.has(m)) getBlob(m).catch(()=>{}); });
+}
+async function pickNext(){
+  const N=book.pages, ok=q=>q>=1&&q<=N&&!imgSaved.has(q)&&!imgBad.has(book.id+':'+q);
+  for(let d=0;d<=5;d++){ if(ok(cur+d)) return cur+d; if(d&&ok(cur-d)) return cur-d; }
+  for(let q=cur+6;q<=N;q++) if(ok(q)) return q;
+  for(let q=1;q<cur-5;q++) if(ok(q)) return q;
+  return 0;
+}
+async function bgCache(){
+  const gen=++bgGen;
+  while(gen===bgGen && book){
+    const n=pickNext(); if(!n) break;
+    bgPage=n; updateInfo();
+    try{ await getBlob(n); }catch(e){ if(gen!==bgGen) return; imgBad.add(book.id+':'+n); }
+    await sleep(15);
+  }
+  if(gen===bgGen){ bgPage=0; updateInfo(); }
+}
+
+/* ---------- Tampilan teks: semua teks sudah ada di memori ---------- */
+function showText(){
+  const has=texts.has(cur);
+  $('#textEmpty').hidden=has; $('#textSheet').hidden=!has;
+  $('#vText').style.setProperty('--fs',fontScale+'rem');
+  if(has){
+    const t=texts.get(cur)||'', ta=$('#ta');
+    ta.hidden=!editing; $('#reader').hidden=editing;
+    ta.value=t;
+    $('#saveState').textContent='Tersimpan'; $('#charCount').textContent=t.length+' karakter';
+    if(!editing) renderReader(t);
+  }
+  setBottom();
+}
+let saveTimer=null, pendingSave=null;
+function flushSave(){
+  if(!pendingSave) return Promise.resolve();
+  clearTimeout(saveTimer);
+  const p=pendingSave; pendingSave=null;
+  return putText(p.id,p.n,p.val);
+}
+window.addEventListener('pagehide', flushSave);
+$('#ta').addEventListener('input', ()=>{
+  if(!book) return;
+  const id=book.id, n=cur, val=$('#ta').value;
+  texts.set(n,val); markDone(n,true);
+  $('#saveState').textContent='Menyimpan...';
+  $('#charCount').textContent=val.length+' karakter';
+  pendingSave={id,n,val};
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{
+    await flushSave();
+    if(book && book.id===id && n===cur) $('#saveState').textContent='Tersimpan';
+  },500);
+  updateInfo();
+});
+
+/* ---------- OCR (Tesseract.js) ---------- */
+let worker=null, workerLang=null, progCtx='';
+async function getWorker(l){
+  if(worker && workerLang===l) return worker;
+  if(worker){ await worker.terminate(); worker=null; }
+  setProg(0,'Menyiapkan mesin OCR dan data bahasa...');
+  worker = await Tesseract.createWorker(l, 1, {
+    logger: m => {
+      if(m.status==='recognizing text') setProg(m.progress, progCtx+' ('+Math.round(m.progress*100)+'%)');
+      else if(/loading|initializ/.test(m.status)) setProg(m.progress||0,'Menyiapkan OCR: '+m.status);
+    }
+  });
+  workerLang=l;
+  return worker;
+}
+function setProg(frac,label){
+  $('#progFill').style.width=Math.round(Math.max(0,Math.min(1,frac))*100)+'%';
+  scanLabel=label; updateInfo();
+}
+function endProg(){ $('#progFill').style.width='0'; scanLabel=''; updateInfo(); }
+
+async function ocrPage(n,label){
+  const b=book, doc=pdf;
+  const w=await getWorker(lang);
+  const page=await doc.getPage(n);
+  const v0=page.getViewport({scale:1});
+  const scale=Math.max(1.5, Math.min(3, 2800/Math.max(v0.width,v0.height)));
+  const vp=page.getViewport({scale});
+  const c=document.createElement('canvas');
+  c.width=Math.floor(vp.width); c.height=Math.floor(vp.height);
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height);
+  await page.render({canvasContext:ctx, viewport:vp}).promise;
+  progCtx=label;
+  let src=c; const ar=areaFor();
+  if(ar){
+    const cw=Math.max(8,Math.round(ar.w*c.width)), ch=Math.max(8,Math.round(ar.h*c.height));
+    src=document.createElement('canvas'); src.width=cw; src.height=ch;
+    src.getContext('2d').drawImage(c,Math.round(ar.x*c.width),Math.round(ar.y*c.height),cw,ch,0,0,cw,ch);
+  }
+  const {data}=await w.recognize(src);
+  c.width=c.height=0; src.width=src.height=0;
+  const text=(data.text||'').trim();
+  await putText(b.id,n,text);
+  if(book && book.id===b.id){
+    texts.set(n,text); markDone(n,true); updateInfo();
+    if(n===cur && mode==='text') showText();
+  }
+}
+async function scanCurrent(){
+  if(job || !book) return;
+  const n=cur;
+  if(texts.has(n) && !confirm('Halaman '+n+' sudah di-scan. Scan ulang akan menimpa teks yang ada, termasuk suntingan kamu. Lanjutkan?')) return;
+  job='one'; applyState();
+  try{
+    await ocrPage(n,'Membaca halaman '+n);
+    toast('Halaman '+n+' sudah jadi teks.');
+  }catch(err){ console.error(err); toast('OCR gagal. Cek koneksi internet untuk mengunduh data bahasa.'); }
+  finally{ job=null; endProg(); applyState(); }
+}
+async function scanAll(skip){
+  if(job || !book) return;
+  const todo=[];
+  for(let p=1;p<=book.pages;p++) if(!skip || !texts.has(p)) todo.push(p);
+  if(!todo.length){ toast('Semua halaman sudah di-scan.'); return; }
+  if(!skip && texts.size && !confirm('Semua halaman akan di-scan ulang dan menimpa '+texts.size+' halaman yang sudah ada, termasuk suntingan kamu. Lanjutkan?')) return;
+  job='all'; cancelScan=false; applyState();
+  let ok=0;
+  try{
+    for(let i=0;i<todo.length;i++){
+      if(cancelScan) break;
+      const p=todo[i];
+      try{ await ocrPage(p,'Halaman '+p+' ('+(i+1)+' dari '+todo.length+')'); ok++; }
+      catch(err){ console.error(err); toast('Halaman '+p+' gagal di-scan, dilewati.'); }
+    }
+  } finally {
+    const stopped=cancelScan;
+    job=null; cancelScan=false; endProg(); applyState();
+    toast(stopped ? ok+' halaman selesai, scan dihentikan.' : ok+' halaman selesai di-scan.');
+  }
+}
+$('#scanOne2').onclick = scanCurrent;
+
+/* ---------- Aksi teks ---------- */
+async function copyText(){
+  try{ await navigator.clipboard.writeText(texts.get(cur)||''); toast('Teks halaman '+cur+' disalin.'); }
+  catch(e){ toast('Tidak bisa menyalin. Izinkan akses clipboard di browser.'); }
+}
+async function removeText(){
+  if(!texts.has(cur) || !confirm('Hapus teks halaman '+cur+'? Halaman asli tidak terpengaruh.')) return;
+  const n=cur;
+  await flushSave();
+  await delText(book.id,n);
+  texts.delete(n); markDone(n,false); updateInfo(); refresh();
+}
+async function exportTxt(){
+  if(!texts.size){ toast('Belum ada halaman yang di-scan.'); return; }
+  await flushSave();
+  const parts=[];
+  for(let p=1;p<=book.pages;p++) if(texts.has(p)) parts.push('--- Halaman '+p+' ---\n'+texts.get(p));
+  const url=URL.createObjectURL(new Blob([parts.join('\n\n')],{type:'text/plain;charset=utf-8'}));
+  const a=document.createElement('a');
+  a.href=url; a.download=book.name.replace(/\.pdf$/i,'')+'.txt';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+
+/* ---------- Menu popup ---------- */
+let menuFor=null;
+function mi(label,sub,fn,disabled){
+  const b=document.createElement('button');
+  b.className='mi'; b.setAttribute('role','menuitem'); b.disabled=!!disabled;
+  b.innerHTML='<span class="lbl">'+esc(label)+'</span>'+(sub?'<small>'+esc(sub)+'</small>':'');
+  b.onclick=()=>{ closeMenu(); fn(); };
+  return b;
+}
+function placeMenu(btn){
+  const m=$('#menu'), r=btn.getBoundingClientRect();
+  m.style.top=(r.bottom+6)+'px';
+  let left=Math.min(r.left, innerWidth-m.offsetWidth-8);
+  m.style.left=Math.max(8,left)+'px';
+}
+async function openMenu(btn,build){
+  if(menuFor===btn){ closeMenu(); return; }
+  closeMenu();
+  const m=$('#menu'); m.innerHTML=''; m.hidden=false;
+  menuFor=btn; btn.setAttribute('aria-expanded','true');
+  placeMenu(btn);
+  await build(m);
+  if(menuFor===btn) placeMenu(btn);
+}
+function closeMenu(){
+  if(!menuFor) return;
+  menuFor.setAttribute('aria-expanded','false');
+  menuFor=null; $('#menu').hidden=true;
+}
+document.addEventListener('click', e=>{
+  const t=e.target;
+  if(menuFor && !t.closest('#menu,[aria-haspopup]')){ closeMenu(); return; }
+  if(panel && !t.closest('#bottom,#top')){ closePanel(); return; }
+  if(!book || editing || t.closest('button,a,input,select,textarea,label,#top,#bottom,#menu,.modal')) return;
+  if(String(getSelection()).length) return;
+  const x=e.clientX/innerWidth;
+  if(x<.4) go(cur-1); else if(x>.6) go(cur+1); else setImm(!immersive);
+});
+window.addEventListener('resize', ()=>{ closeMenu(); if(book && mode==='orig') sizeImage(); });
+
+function buildScan(m){
+  const left=book.pages-texts.size;
+  m.append(
+    mi('Scan semua halaman','Timpa semua hasil yang sudah ada',()=>scanAll(false)),
+    mi('Scan semua, lewati yang sudah di-scan', left+' halaman tersisa',()=>scanAll(true), left===0),
+    mi('Scan halaman ini','Halaman '+cur+(texts.has(cur)?', akan ditimpa':''), scanCurrent),
+    mi('Atur area scan', areaFor()?'Area aktif, hanya isi kotak yang dibaca':'Sekarang membaca seluruh halaman', openArea)
+  );
+}
+async function buildBooks(m){
+  m.appendChild(mi('Masukkan PDF','Pilih file dari perangkat',()=>$('#file').click()));
+  const list=(await allBooks()).sort((a,b)=>b.added-a.added);
+  if(!list.length) return;
+  const sep=document.createElement('div'); sep.className='sep'; m.appendChild(sep);
+  for(const b of list){
+    const n=(await textKeys(b.id)).length;
+    const row=document.createElement('div'); row.className='brow';
+    const open=mi(b.name, b.pages+' halaman, '+n+' sudah di-scan', ()=>openBook(b.id), !!job);
+    if(book && book.id===b.id) open.classList.add('cur');
+    const del=document.createElement('button');
+    del.className='btn danger sm'; del.textContent='Hapus'; del.disabled=!!job;
+    del.onclick=async()=>{
+      if(confirm('Hapus "'+b.name+'" beserta semua teks hasil OCR?')){ closeMenu(); await removeBook(b.id); }
+    };
+    row.append(open,del); m.appendChild(row);
+  }
+}
+async function buildMore(m){
+  let est=''; try{ const e=await navigator.storage.estimate(); est=Math.round(e.usage/1048576)+' MB terpakai dari '+Math.round(e.quota/1048576)+' MB'; }catch(x){}
+  const row=document.createElement('label'); row.className='lrow';
+  row.innerHTML='<span>Bahasa OCR</span>';
+  const sel=document.createElement('select');
+  [['ind+eng','Indonesia + Inggris'],['ind','Indonesia'],['eng','Inggris']].forEach(([v,t])=>{
+    const o=document.createElement('option'); o.value=v; o.textContent=t; sel.appendChild(o);
+  });
+  sel.value=lang; sel.disabled=!!job;
+  sel.onchange=()=>{ lang=sel.value; ls.set('lang',lang); };
+  row.appendChild(sel); m.appendChild(row);
+  const sep=document.createElement('div'); sep.className='sep'; m.appendChild(sep);
+  const has=texts.has(cur);
+  m.append(
+    mi('Salin teks halaman ini','',copyText,!has),
+    mi('Hapus teks halaman ini','',removeText,!has),
+    qrow(),
+    mi('Penyimpanan browser',est||'Tidak diketahui',()=>{},true),
+    mi('Hapus tampilan asli tersimpan','Kosongkan ruang, lalu simpan ulang dengan kualitas baru',clearImgs,!imgSaved.size),
+    mi('Simpan ulang tampilan asli','Coba lagi halaman yang gagal atau belum tersimpan',()=>{ imgBad.clear(); saveErr=''; bgCache(); }),
+    mi('Unduh semua teks (.txt)',texts.size+' halaman',exportTxt,!texts.size)
+  );
+}
+$('#btnScan').onclick = ()=>{
+  if(job==='all'){ cancelScan=true; $('#btnScan').textContent='Menghentikan...'; return; }
+  if(job || !book) return;
+  openMenu($('#btnScan'), buildScan);
+};
+$('#btnBooks').onclick = ()=> openMenu($('#btnBooks'), buildBooks);
+$('#btnMore').onclick  = ()=>{ if(book) openMenu($('#btnMore'), buildMore); };
+
+/* ---------- Layar penuh, panel bawah, font, suara, area scan ---------- */
+const el=(t,p,...k)=>{ const e=document.createElement(t); Object.assign(e,p||{}); e.append(...k); return e; };
+const bt=(t,f,c)=>el('button',{className:'btn sm '+(c||''),textContent:t,onclick:f});
+['Literata','Merriweather','Lora','Source+Serif+4','EB+Garamond','Crimson+Pro','Libre+Baskerville','Atkinson+Hyperlegible','Nunito+Sans'].forEach(f=>{
+  const l=document.createElement('link'); l.rel='stylesheet'; l.href='https://fonts.googleapis.com/css2?family='+f+'&display=swap'; document.head.appendChild(l);
+});
+function hud(){ $('#hud').textContent=book?cur+' / '+book.pages:''; }
+function setImm(v){ immersive=v; closeMenu(); closePanel(); $('#hud').hidden=!v; hud(); applyState(); sizeImage(); window.scrollTo({top:0}); }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if(immersive) setImm(false); closePanel(); } });
+
+const PANELS={edit:['Editor',pEdit],font:['Font',pFont],size:['Ukuran huruf',pSize],voice:['Suara',pVoice]};
+function setBottom(){
+  const has=!!book&&texts.has(cur);
+  document.querySelector('[data-p=edit]').disabled=!has;
+  $('#bPlay').disabled=!has;
+  $('#bPlay').textContent=tts.on?(tts.paused?'Lanjut':'Jeda'):'Baca';
+}
+document.querySelectorAll('#bottom [data-p]').forEach(b=>b.onclick=()=>openPanel(b.dataset.p));
+function openPanel(k){ if(panel===k){ closePanel(); return; } panel=k; $('#panel').hidden=false; $('#pTitle').textContent=PANELS[k][0]; rebuild(); }
+function closePanel(){ panel=null; $('#panel').hidden=true; }
+function rebuild(){ if(!panel) return; const pb=$('#pBody'), y=pb.scrollTop; pb.innerHTML=''; PANELS[panel][1](pb); pb.scrollTop=y; }
+$('#pClose').onclick=closePanel;
+
+/* Editor */
+async function setEditing(v){ if(v===editing) return; if(tts.on) ttsStop(); if(!v) await flushSave(); editing=v; showText(); if(v) $('#ta').focus(); }
+async function commitText(q,t){ texts.set(q,t); markDone(q,true); await putText(book.id,q,t); if(q===cur) showText(); updateInfo(); }
+function pEdit(b){
+  const f=el('input',{placeholder:'Cari kata'}), r=el('input',{placeholder:'Ganti dengan'}), cs=el('input',{type:'checkbox'});
+  const rep=async all=>{
+    if(!f.value) return toast('Isi kata yang dicari.');
+    if(all && !confirm('Ganti di semua halaman yang sudah di-scan?')) return;
+    const rx=new RegExp(f.value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),cs.checked?'g':'gi'); let n=0;
+    await flushSave();
+    for(const q of (all?[...texts.keys()]:[cur])){ const t=texts.get(q)||'', u=t.replace(rx,()=>(n++,r.value)); if(u!==t) await commitText(q,u); }
+    toast(n+' kata diganti.');
+  };
+  const gk=el('input',{placeholder:'Kunci API Gemini',value:gKey,onchange:()=>{ gKey=gk.value.trim(); ls.set('gkey',gKey); }}), gm=el('input',{placeholder:'Nama model',value:gModel,onchange:()=>{ gModel=gm.value.trim(); ls.set('gmodel',gModel); }});
+  const un=bt('Urungkan',()=>{ $('#ta').focus(); document.execCommand('undo'); }), re=bt('Ulangi',()=>{ $('#ta').focus(); document.execCommand('redo'); });
+  un.disabled=re.disabled=!editing;
+  b.append(
+    el('div',{className:'prow'},bt(editing?'Selesai edit':'Mulai edit',()=>{ setEditing(!editing).then(rebuild); },'primary'),un,re),
+    el('div',{className:'sub',textContent:'Dalam mode edit kamu bisa menghapus, mengubah, dan menambah kata langsung di teks.'}),
+    el('div',{className:'prow'},f,r),
+    el('div',{className:'prow'},el('label',{className:'chk'},cs,' Beda huruf besar/kecil'),bt('Ganti di halaman ini',()=>rep(false)),bt('Ganti di semua halaman',()=>rep(true))),
+    el('hr'),
+    el('div',{className:'sub',style:'white-space:normal',textContent:'Rapikan tanpa AI: gabungkan baris yang terpotong dan sambung kata yang terputus tanda hubung. Baris dialog "Nama: ..." tetap terpisah.'}),
+    el('div',{className:'prow'},bt('Rapikan halaman ini',()=>tidyRun(false)),bt('Rapikan semua halaman',()=>tidyRun(true))),
+    el('hr'),
+    el('div',{className:'sub',style:'white-space:normal',textContent:'Rapikan dengan AI (Gemini). Perlu kunci API gratis dari Google AI Studio. Teks halaman dikirim ke server Google.'}),
+    el('div',{className:'prow'},gk,gm),
+    el('div',{className:'prow'},bt('AI rapikan halaman ini',()=>aiTidyRun(false),'primary'),bt('AI rapikan semua halaman',()=>aiTidyRun(true)))
+  );
+}
+
+/* Font */
+const FONTS=['Literata','Merriweather','Lora','Source Serif 4','EB Garamond','Crimson Pro','Libre Baskerville','Atkinson Hyperlegible','Nunito Sans','Sistem'];
+let fontName=ls.get('font','Literata'); const cFonts=new Map();
+function applyFont(){ $('#vText').style.setProperty('--ff', fontName==='Sistem'?'system-ui,sans-serif':"'"+fontName+"',Georgia,serif"); }
+async function addFontFace(name,blob){ const f=new FontFace(name,await blob.arrayBuffer()); await f.load(); document.fonts.add(f); cFonts.set(name,f); }
+(async()=>{ try{ const ks=await run('fonts','readonly',x=>x.getAllKeys()), vs=await run('fonts','readonly',x=>x.getAll()); for(let i=0;i<ks.length;i++) await addFontFace(ks[i],vs[i]); }catch(e){} rebuild(); })();
+$('#fontFile').onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  const name=f.name.replace(/\.[^.]+$/,'');
+  try{ await addFontFace(name,f); await run('fonts','readwrite',x=>x.put(f,name)); fontName=name; ls.set('font',name); applyFont(); rebuild(); toast('Font ditambahkan.'); }
+  catch(err){ toast('File font tidak valid.'); }
+};
+function pFont(b){
+  [...FONTS,...cFonts.keys()].forEach(n=>{
+    const m=mi(n,'',()=>{ fontName=n; ls.set('font',n); applyFont(); rebuild(); });
+    m.style.fontFamily=n==='Sistem'?'system-ui':"'"+n+"'";
+    if(n===fontName) m.classList.add('cur');
+    const row=el('div',{className:'pitem'},m);
+    if(cFonts.has(n)) row.append(bt('Hapus',async()=>{ document.fonts.delete(cFonts.get(n)); cFonts.delete(n); await run('fonts','readwrite',x=>x.delete(n)); if(fontName===n){ fontName='Literata'; applyFont(); } rebuild(); },'danger'));
+    b.append(row);
+  });
+  b.append(bt('Tambah font sendiri (.ttf, .otf, .woff2)',()=>$('#fontFile').click(),'primary'));
+}
+applyFont();
+
+/* Ukuran huruf 50% - 200% */
+function setFont(v){ fontScale=Math.min(2.2,Math.max(.55,Math.round(v*100)/100)); ls.set('fs',fontScale); $('#vText').style.setProperty('--fs',fontScale+'rem'); updateZoomLabel(); }
+function pSize(b){
+  const lab=el('span',{textContent:Math.round(fontScale/1.1*100)+'%'});
+  const r=el('input',{type:'range',min:50,max:200,step:5,value:Math.round(fontScale/1.1*100),oninput:()=>{ setFont(r.value/100*1.1); lab.textContent=r.value+'%'; }});
+  b.append(el('div',{className:'prow'},bt('-',()=>{ setFont(fontScale-.055); rebuild(); }),r,bt('+',()=>{ setFont(fontScale+.055); rebuild(); }),lab),
+           el('div',{className:'prow'},bt('Reset 100%',()=>{ setFont(1.1); rebuild(); })));
+}
+
+/* ---------- Suara (Web Speech API) ---------- */
+const PERSONAS=[
+ {id:'arunika',n:'Arunika',m:'Tenang',d:'Jernih dan santai, untuk cerita sehari-hari',r:.92,p:1,w:1,g:'f'},
+ {id:'bayu',n:'Bayu',m:'Pendongeng hangat',d:'Hangat seperti kakek yang bercerita',r:.95,p:.9,w:1.2,g:'m'},
+ {id:'sakti',n:'Sakti',m:'Dramatis',d:'Berat dan banyak jeda, untuk adegan tegang atau epik',r:.88,p:.8,w:1.7,g:'m'},
+ {id:'kirana',n:'Kirana',m:'Ceria',d:'Cepat dan riang, untuk cerita lucu atau ringan',r:1.12,p:1.25,w:.8,g:'f'},
+ {id:'senja',n:'Senja',m:'Sedih',d:'Pelan dan lirih, untuk cerita haru',r:.78,p:.9,w:1.6,g:'f'},
+ {id:'wicaksana',n:'Wicaksana',m:'Filsuf',d:'Dalam dan merenung, untuk kisah bijak dan esai',r:.82,p:.7,w:1.5,g:'m'},
+ {id:'nirmala',n:'Nirmala',m:'Misterius',d:'Rendah dan berbisik, untuk misteri atau horor',r:.8,p:.7,w:1.8,g:'f'},
+ {id:'jagat',n:'Jagat',m:'Petualang',d:'Bersemangat dan tegas, untuk adegan aksi',r:1.15,p:1,w:.7,g:'m'},
+ {id:'lintang',n:'Lintang',m:'Dongeng anak',d:'Tinggi dan lincah, untuk cerita anak',r:1,p:1.4,w:1,g:'f'},
+ {id:'cakra',n:'Cakra',m:'Netral',d:'Lugas dan jelas, untuk non-fiksi',r:1.05,p:1,w:.8,g:'n'}
+];
+const pers=id=>PERSONAS.find(x=>x.id===id)||PERSONAS[0];
+let vlang=ls.get('vlang','id'), vname=ls.get('vname',''), eng=ls.get('eng','dev');
+let narr=ls.get('narr','arunika'), speed=parseFloat(ls.get('speed','1'))||1, autoNext=ls.get('auto','1')==='1';
+const tts={on:false,paused:false,i:0,g:0,ck:[]};
+let voices=[]; const hasTTS='speechSynthesis' in window;
+if(hasTTS){ voices=speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged=()=>{ voices=speechSynthesis.getVoices(); if(panel==='voice') rebuild(); }; }
+const FEM=/gadis|damayanti|zira|samantha|karen|moira|tessa|fiona|victoria|susan|hazel|jenny|aria|female|perempuan|wanita|siti|google bahasa|google us english/i, MAL=/ardi|david|mark|daniel|alex|fred|george|guy|ryan|male|pria|rizwan/i;
+const LGRX={id:/^(id|in)([-_]|$)/i,en:/^en([-_]|$)/i};
+const voicesOf=l=>voices.filter(v=>LGRX[l].test(v.lang));
+const noVoice=()=>toast('Perangkat ini belum punya suara '+(vlang==='id'?'Indonesia':'Inggris')+'. Pasang suara bahasa itu di pengaturan Text-to-speech perangkat, atau coba Chrome/Edge.');
+function voiceFor(pe){
+  let c=voicesOf(vlang); if(!c.length) return null;
+  if(vname){ const o=c.find(v=>v.name===vname); if(o) return o; }
+  const q=c.filter(v=>/natural|online|neural/i.test(v.name)); if(q.length) c=q;
+  const g=pe.g==='f'?FEM:pe.g==='m'?MAL:null;
+  let m=g?c.filter(v=>g.test(v.name)&&!(pe.g==='m'&&FEM.test(v.name))):[]; if(!m.length) m=c;
+  return m[PERSONAS.indexOf(pe)%m.length];
+}
+function speak(txt,pe){
+  if(eng==='ai') return speakAI(txt,pe);
+  return new Promise(res=>{
+    const v=voiceFor(pe); if(!v){ res(); return; }
+    const u=new SpeechSynthesisUtterance(txt);
+    u.voice=v; u.lang=v.lang;
+    u.rate=Math.min(2.5,Math.max(.3,pe.r*speed)); u.pitch=Math.min(2,Math.max(.1,pe.p));
+    tts.u=u; let w; const done=()=>{ clearTimeout(w); res(); };
+    u.onend=done; u.onerror=done;
+    w=setTimeout(done,6000+txt.length*180/u.rate);
+    speechSynthesis.speak(u);
+  });
+}
+function hl(i){ const r=$('#reader').children; for(const x of r) x.classList.remove('on'); const e=r[i]; if(e){ e.classList.add('on'); e.scrollIntoView({block:'center',behavior:'smooth'}); } }
+function ttsStop(){ tts.g++; tts.on=false; tts.paused=false; killAudio(); hl(-1); setBottom(); }
+function ttsPause(){ tts.g++; tts.paused=true; killAudio(); setBottom(); }
+function ttsSkip(d){ tts.i=Math.max(0,Math.min(tts.ck.length-1,tts.i+d)); if(tts.on&&!tts.paused){ killAudio(); ttsRun(); } else hl(tts.i); }
+async function ttsRun(){
+  const g=++tts.g; tts.on=true; tts.paused=false; setBottom();
+  while(g===tts.g && tts.i<tts.ck.length){
+    const c=tts.ck[tts.i], cf=vcfg(), ch=c.key&&cf.chars[c.key], pe=ch&&ch.p!=='narr'?pers(ch.p):pers(narr);
+    hl(tts.i);
+    if(eng==='ai'){ const nx=tts.ck[tts.i+1]; if(nx&&nx.say&&!aiCache.has(nx.say)){ const pr=aiSynth(nx.say); pr.catch(()=>{}); aiCache.set(nx.say,pr); } }
+    if(c.say) await speak(c.say,pe);
+    if(g!==tts.g) return;
+    await sleep(250*pe.w);
+    if(g!==tts.g) return;
+    tts.i++;
+  }
+  if(g!==tts.g) return;
+  if(autoNext && cur<book.pages){
+    if(texts.has(cur+1)){ go(cur+1,true); return ttsRun(); }
+    toast('Halaman '+(cur+1)+' belum di-scan, bacaan berhenti.');
+  }
+  ttsStop();
+}
+$('#bPlay').onclick=()=>{
+  if(!texts.has(cur)) return;
+  if(eng==='dev'){ if(!hasTTS) return toast('Browser ini tidak mendukung suara.'); if(!voicesOf(vlang).length) return noVoice(); }
+  if(editing) setEditing(false);
+  if(tts.on&&!tts.paused) ttsPause(); else { if(!tts.on) tts.i=0; ttsRun(); }
+};
+
+/* ---------- Kualitas simpan, rapikan teks, AI ---------- */
+function qrow(){
+  const r=el('label',{className:'lrow'},el('span',{textContent:'Kualitas simpan'}));
+  const x=el('select',{onchange:()=>{ ql=x.value; ls.set('ql',ql); toast('Berlaku untuk halaman yang disimpan berikutnya.'); }});
+  [['h','Hemat (muat paling banyak)'],['n','Normal'],['t','Tajam (butuh banyak ruang)']].forEach(([v,t])=>x.append(el('option',{value:v,textContent:t})));
+  x.value=ql; r.append(x); return r;
+}
+async function clearImgs(){
+  if(!confirm('Hapus semua gambar halaman asli yang tersimpan untuk buku ini? PDF dan teks tidak terhapus.')) return;
+  await run('images','readwrite',x=>x.delete(rangeOf(book.id)));
+  imgSaved.clear(); imgBad.clear(); saveErr='';
+  for(const u of urlCache.values()) URL.revokeObjectURL(u);
+  urlCache.clear();
+  pageBtns.forEach(b=>b&&b.classList.remove('saved'));
+  updateInfo(); refresh(); bgCache();
+}
+function tidy(t){
+  t=t.replace(/\r/g,'').replace(/(\p{L})-\n(\p{L})/gu,'$1$2');
+  return t.split(/\n{2,}/).map(par=>{
+    const out=[];
+    for(const ln of par.split('\n').map(x=>x.trim()).filter(Boolean)){
+      if(out.length && !SPK.test(ln) && !/^([-–•*]|\d+[.)])\s/.test(ln)) out[out.length-1]+=' '+ln; else out.push(ln);
+    }
+    return out.join('\n');
+  }).filter(Boolean).join('\n\n').replace(/[ \t]{2,}/g,' ');
+}
+async function tidyRun(all){
+  if(!book) return;
+  if(all && !confirm('Rapikan semua halaman yang sudah di-scan? Suntingan lama tidak bisa dikembalikan.')) return;
+  await flushSave();
+  let n=0;
+  for(const q of (all?[...texts.keys()]:[cur])){ const t=texts.get(q)||'', u=tidy(t); if(u!==t){ await commitText(q,u); n++; } }
+  toast(n+' halaman dirapikan.');
+}
+let gKey=ls.get('gkey',''), gModel=ls.get('gmodel','gemini-3.8-flash');
+async function aiTidy(text){
+  const prompt='Kamu adalah korektor hasil OCR untuk buku berbahasa Indonesia. Perbaiki teks berikut: betulkan huruf yang salah dibaca OCR, sambung kata yang terpotong, dan gabungkan baris yang terputus di tengah kalimat menjadi paragraf utuh. Baris dialog berformat "Nama: kalimat" harus tetap satu baris per ucapan. Jangan menambah, mengurangi, meringkas, atau menerjemahkan isi. Keluarkan hanya teks hasil perbaikan tanpa komentar.\n\nTEKS:\n'+text;
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(gModel)+':generateContent',{
+    method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':gKey},
+    body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:.1}})
+  });
+  if(!r.ok) throw new Error(r.status===429?'Jatah gratis habis, coba lagi nanti.':r.status===404?'Model tidak ditemukan. Ganti nama model.':(r.status===400||r.status===403)?'Kunci API ditolak.':'Gagal ('+r.status+').');
+  const j=await r.json(), parts=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;
+  if(!parts) throw new Error('Jawaban AI kosong.');
+  const out=parts.map(x=>x.text||'').join('').trim();
+  if(out.length<text.length*.6||out.length>text.length*1.4) throw new Error('Hasil AI terlalu berbeda dari aslinya, dilewati.');
+  return out;
+}
+async function aiTidyRun(all){
+  if(job||!book) return;
+  if(!gKey) return toast('Isi kunci API Gemini dulu.');
+  await flushSave();
+  const pages=(all?[...texts.keys()].sort((a,b)=>a-b):[cur]).filter(q=>(texts.get(q)||'').trim());
+  if(!pages.length) return toast('Tidak ada teks untuk dirapikan.');
+  if(all && !confirm('AI akan merapikan '+pages.length+' halaman. Teks dikirim ke server Google dan jatah gratis bisa habis. Lanjutkan?')) return;
+  job=all?'all':'one'; cancelScan=false; applyState();
+  let ok=0;
+  try{
+    for(let i=0;i<pages.length;i++){
+      if(cancelScan) break;
+      const q=pages[i];
+      setProg(i/pages.length,'AI merapikan hal. '+q+' ('+(i+1)+'/'+pages.length+')');
+      try{ await commitText(q,await aiTidy(texts.get(q))); ok++; }
+      catch(e){ toast(e.message||'Gagal.'); if(/Jatah|Kunci|Model/.test(e.message||'')) break; }
+      if(all) await sleep(5000);
+    }
+  } finally { job=null; cancelScan=false; endProg(); applyState(); toast(ok+' halaman dirapikan AI.'); }
+}
+
+/* ---------- Suara AI offline (MMS-TTS lewat Transformers.js) ---------- */
+let aiTts=null, aiTtsLang='', aiQ=Promise.resolve(), aiCtx=null;
+const aiCache=new Map();
+async function aiPipe(){
+  if(aiTts&&aiTtsLang===vlang) return aiTts;
+  const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3/+esm');
+  aiTts=await pipeline('text-to-speech', vlang==='en'?'souba67/mms-tts-eng-ONNX':'souba67/mms-tts-ind-ONNX',
+    {dtype:'fp32',progress_callback:p=>{ if(p.status==='progress') setProg((p.progress||0)/100,'Mengunduh model suara AI '+Math.round(p.progress||0)+'%'); }});
+  aiTtsLang=vlang; endProg();
+  return aiTts;
+}
+function aiSynth(txt){
+  const r=aiQ.then(async()=>(await aiPipe())(txt.toLowerCase()));
+  aiQ=r.catch(()=>{});
+  return r;
+}
+function killAudio(){
+  try{ if(hasTTS) speechSynthesis.cancel(); }catch(e){}
+  try{ if(tts.src) tts.src.stop(); }catch(e){}
+}
+async function speakAI(txt,pe){
+  let o;
+  try{ o=await (aiCache.get(txt)||aiSynth(txt)); }
+  catch(e){ toast('Suara AI gagal dimuat: '+((e&&e.message)||e)); tts.g++; tts.on=false; setBottom(); return; }
+  aiCache.delete(txt);
+  aiCtx=aiCtx||new (window.AudioContext||window.webkitAudioContext)();
+  if(aiCtx.state==='suspended') aiCtx.resume();
+  const buf=aiCtx.createBuffer(1,o.audio.length,o.sampling_rate); buf.copyToChannel(o.audio,0);
+  const src=aiCtx.createBufferSource(); src.buffer=buf;
+  src.playbackRate.value=Math.min(2,Math.max(.5,speed*(pe.r+pe.p)/2));
+  src.connect(aiCtx.destination); tts.src=src;
+  await new Promise(res=>{ src.onended=res; src.start(); });
+}
+
+/* Percakapan: baris berformat "Nama: kalimat" */
+const SPK=/^\s*([\p{Lu}][\p{L}\p{N}.'’-]*(?:\s+[\p{L}\p{N}.'’-]+){0,2})(?:\s*\([^)\n]{0,30}\))?\s*:(?:\s+|$)/u;
+const norm=x=>x.trim().toLowerCase();
+function vcfg(){ let c={}; try{ c=JSON.parse(ls.get('vc:'+book.id,'{}')); }catch(e){} return Object.assign({multi:false,say:false,chars:{}},c); }
+function speakers(){
+  const m=new Map();
+  for(const t of texts.values()) for(const ln of t.split('\n')){ const x=SPK.exec(ln); if(x){ const k=norm(x[1]), o=m.get(k); if(o) o[2]++; else m.set(k,[k,x[1].trim(),1]); } }
+  return [...m.values()].filter(o=>o[2]>=2).sort((a,b)=>b[2]-a[2]).slice(0,15);
+}
+function chunksOf(text){
+  const cf=vcfg(), blocks=[]; let pos=0, cont=null;
+  for(const ln of text.split('\n')){
+    const s=pos, e=Math.min(pos+ln.length+1,text.length); pos+=ln.length+1;
+    const m=cf.multi?SPK.exec(ln):null, ch=m&&cf.chars[norm(m[1])];
+    let key=null, lab=0, name='';
+    if(ch&&ch.p!=='off'){ key=norm(m[1]); lab=m[0].length; name=m[1].trim(); cont=key; }
+    else if(!ln.trim()) cont=null;
+    else key=cont;
+    const b=blocks[blocks.length-1];
+    if(b&&!lab&&b.key===key) b.e=e; else blocks.push({s,e,key,lab,name});
+  }
+  const out=[];
+  for(const b of blocks){
+    if(b.s>=b.e) continue;
+    const from=b.s+b.lab, seg=text.slice(from,b.e), parts=[], re=/[.!?…]+["”’')\]]*(?=\s|$)/g; let st=0, m2;
+    while((m2=re.exec(seg))){ let e=m2.index+m2[0].length; while(e<seg.length&&/\s/.test(seg[e])) e++; if(e-st>=40){ parts.push([st,e]); st=e; } }
+    if(st<seg.length){ if(parts.length&&seg.length-st<40) parts[parts.length-1][1]=seg.length; else parts.push([st,seg.length]); }
+    const fin=[];
+    for(const [a,z] of parts){ let x=a; while(z-x>240){ let k=seg.lastIndexOf(' ',x+200); if(k<=x) k=x+200; fin.push([x,k+1]); x=k+1; } fin.push([x,z]); }
+    if(!fin.length) fin.push([0,0]);
+    fin.forEach(([a,z],i)=>{
+      let say=seg.slice(a,z).replace(/(\p{L})-\n(\p{L})/gu,'$1$2').replace(/\s+/g,' ').trim();
+      if(i===0&&b.lab&&cf.say&&b.name) say=b.name+', '+say;
+      out.push({s:i===0?b.s:from+a, e:from+z, say, key:b.key});
+    });
+  }
+  return out;
+}
+function renderReader(t){
+  let ck=chunksOf(t);
+  if(ck.map(c=>t.slice(c.s,c.e)).join('')!==t) ck=[{s:0,e:t.length,say:t.replace(/\s+/g,' ').trim(),key:null}];
+  tts.ck=ck; tts.i=0;
+  $('#reader').replaceChildren(...ck.map(c=>el('span',{className:'ck',textContent:t.slice(c.s,c.e)})));
+}
+function tryVoice(pe){
+  if(eng==='dev'){ if(!hasTTS) return toast('Browser ini tidak mendukung suara.'); if(!voicesOf(vlang).length) return noVoice(); }
+  ttsStop(); speak(vlang==='en'?'Hello, I am '+pe.n+'. This is how I read your stories.':'Halo, aku '+pe.n+'. Beginilah caraku membacakan ceritamu.',pe);
+}
+function pVoice(b){
+  const cf=vcfg(), row=(...k)=>el('div',{className:'prow'},...k);
+  const save=()=>{ ls.set('vc:'+book.id,JSON.stringify(cf)); ttsStop(); showText(); rebuild(); };
+  const ck=(txt,val,fn)=>{ const i=el('input',{type:'checkbox',checked:val,onchange:()=>fn(i.checked)}); return el('label',{className:'chk'},i,' '+txt); };
+  if(!hasTTS) b.append(el('div',{className:'sub',textContent:'Browser ini tidak mendukung suara.'}));
+  else if(!voices.length) b.append(el('div',{className:'sub',textContent:'Belum ada suara terdeteksi. Coba Chrome atau Edge, atau tunggu sebentar lalu buka lagi.'}));
+  const L=el('select',{onchange:()=>{ vlang=L.value; vname=''; ls.set('vlang',vlang); ls.set('vname',''); ttsStop(); rebuild(); }});
+  [['id','Indonesia'],['en','Inggris']].forEach(([v,t])=>L.append(el('option',{value:v,textContent:t})));
+  L.value=vlang;
+  const V=el('select',{onchange:()=>{ vname=V.value; ls.set('vname',vname); }});
+  V.append(el('option',{value:'',textContent:'Otomatis'}));
+  voicesOf(vlang).forEach(v=>V.append(el('option',{value:v.name,textContent:v.name+' ('+v.lang+')'})));
+  V.value=vname;
+  if(eng==='dev' && hasTTS && voices.length && !voicesOf(vlang).length) b.append(el('div',{className:'sub',style:'white-space:normal;color:var(--danger)',textContent:'Perangkat ini belum punya suara '+(vlang==='id'?'Indonesia':'Inggris')+'. Pasang suara bahasa itu di pengaturan Text-to-speech perangkat, atau coba Chrome/Edge.'}));
+  const E=el('select',{onchange:()=>{ eng=E.value; ls.set('eng',eng); ttsStop(); rebuild(); }});
+  [['dev','Suara perangkat (cepat, banyak pilihan)'],['ai','Suara AI offline (MMS, unduh sekitar 115 MB)']].forEach(([v,t])=>E.append(el('option',{value:v,textContent:t})));
+  E.value=eng;
+  b.append(row('Mesin suara',E),row('Bahasa suara',L));
+  if(eng==='dev') b.append(row('Suara perangkat',V));
+  else b.append(el('div',{className:'sub',style:'white-space:normal',textContent:'Suara AI memakai satu suara untuk semua pembaca, bedanya hanya kecepatan dan nada. Model diunduh sekali, tersimpan di browser, lalu berjalan tanpa internet. Kalimat pertama butuh beberapa detik untuk disiapkan.'}));
+  const sl=el('span',{textContent:speed.toFixed(2)+'x'});
+  const sp=el('input',{type:'range',min:.5,max:1.8,step:.05,value:speed,oninput:()=>{ speed=+sp.value; ls.set('speed',speed); sl.textContent=speed.toFixed(2)+'x'; }});
+  b.append(row(bt('Kalimat sebelumnya',()=>ttsSkip(-1)),bt('Kalimat berikutnya',()=>ttsSkip(1)),bt('Berhenti',()=>ttsStop())),
+           row('Kecepatan',sp,sl),
+           row(ck('Lanjut otomatis ke halaman berikutnya',autoNext,v=>{ autoNext=v; ls.set('auto',v?'1':'0'); })),
+           el('div',{className:'sub',textContent:'Pilih pembaca (narator)'}));
+  PERSONAS.forEach(pe=>{
+    const m=mi(pe.n+' - '+pe.m,pe.d,()=>{ narr=pe.id; ls.set('narr',pe.id); rebuild(); });
+    if(narr===pe.id) m.classList.add('cur');
+    b.append(el('div',{className:'pitem'},m,bt('Coba',()=>tryVoice(pe))));
+  });
+  b.append(el('hr'),ck('Suara berbeda untuk tiap pembicara (baris berformat Nama: kalimat)',cf.multi,v=>{ cf.multi=v; save(); }));
+  if(cf.multi){
+    b.append(ck('Ucapkan nama pembicara ("Anto, hai"), jika mati hanya "hai"',cf.say,v=>{ cf.say=v; save(); }));
+    const list=speakers();
+    if(!list.length) b.append(el('div',{className:'sub',textContent:'Belum ada pembicara terdeteksi. Nama yang muncul minimal 2 kali di awal baris dengan titik dua.'}));
+    list.forEach(([key,name,cnt])=>{
+      const s=el('select',{onchange:()=>{ cf.chars[key]={p:s.value}; save(); }});
+      [['off','Bukan pembicara'],['narr','Suara narator'],...PERSONAS.map(x=>[x.id,x.n+' ('+x.m+')'])].forEach(([v,t])=>s.append(el('option',{value:v,textContent:t})));
+      s.value=(cf.chars[key]||{}).p||'off';
+      b.append(row(el('span',{textContent:name+' ('+cnt+' baris)'}),s));
+    });
+  }
+}
+
+/* ---------- Area scan ---------- */
+let sel={x:.1,y:.1,w:.8,h:.8}, drag=null;
+function areaFor(){ try{ return JSON.parse(ls.get('area:'+book.id,'null')); }catch(e){ return null; } }
+function drawSel(){
+  const st=$('#aSel').style, i=$('#aImg');
+  st.left=sel.x*100+'%'; st.top=sel.y*100+'%'; st.width=sel.w*100+'%'; st.height=sel.h*100+'%';
+  if(i.naturalWidth){ $('#aX').value=Math.round(sel.x*i.naturalWidth); $('#aY').value=Math.round(sel.y*i.naturalHeight); $('#aW').value=Math.round(sel.w*i.naturalWidth); $('#aH').value=Math.round(sel.h*i.naturalHeight); }
+}
+async function openArea(){
+  try{
+    const url=URL.createObjectURL(await getBlob(cur)), i=$('#aImg');
+    i.onload=()=>{ sel=areaFor()||{x:.1,y:.1,w:.8,h:.8}; drawSel(); };
+    i.src=url; $('#areaModal').hidden=false;
+  }catch(e){ toast('Halaman belum bisa dimuat.'); }
+}
+function closeArea(){ const i=$('#aImg'); URL.revokeObjectURL(i.src); i.removeAttribute('src'); $('#areaModal').hidden=true; }
+function saveArea(){
+  if(sel.w<.02||sel.h<.02){ toast('Area terlalu kecil.'); return false; }
+  ls.set('area:'+book.id,JSON.stringify(sel)); toast('Area scan tersimpan.'); return true;
+}
+$('#aClose').onclick=closeArea;
+$('#aSave').onclick=()=>{ if(saveArea()) closeArea(); };
+$('#aScan').onclick=()=>{ if(saveArea()){ closeArea(); scanCurrent(); } };
+$('#aReset').onclick=()=>{ ls.del('area:'+book.id); closeArea(); toast('Area dihapus, scan membaca seluruh halaman.'); };
+['X','Y','W','H'].forEach(k=>$('#a'+k).onchange=()=>{
+  const i=$('#aImg'), v=q=>+$('#a'+q).value, c=u=>Math.min(1,Math.max(0,u));
+  sel={x:c(v('X')/i.naturalWidth),y:c(v('Y')/i.naturalHeight),w:c(v('W')/i.naturalWidth),h:c(v('H')/i.naturalHeight)};
+  sel.w=Math.min(sel.w,1-sel.x); sel.h=Math.min(sel.h,1-sel.y); drawSel();
+});
+const aw=$('#aWrap'), c01=u=>Math.min(1,Math.max(0,u));
+aw.onpointerdown=e=>{
+  const r=aw.getBoundingClientRect(), px=(e.clientX-r.left)/r.width, py=(e.clientY-r.top)/r.height;
+  const corner=Math.abs(px-sel.x-sel.w)<.05&&Math.abs(py-sel.y-sel.h)<.05;
+  const inside=px>sel.x&&px<sel.x+sel.w&&py>sel.y&&py<sel.y+sel.h;
+  drag=corner?{t:'r'}:inside?{t:'m',dx:px-sel.x,dy:py-sel.y}:{t:'n',x0:px,y0:py};
+  if(drag.t==='n') sel={x:px,y:py,w:0,h:0};
+  aw.setPointerCapture(e.pointerId);
+};
+aw.onpointermove=e=>{
+  if(!drag) return;
+  const r=aw.getBoundingClientRect(), px=c01((e.clientX-r.left)/r.width), py=c01((e.clientY-r.top)/r.height);
+  if(drag.t==='m'){ sel.x=c01(Math.min(px-drag.dx,1-sel.w)); sel.y=c01(Math.min(py-drag.dy,1-sel.h)); }
+  else if(drag.t==='r'){ sel.w=Math.max(.02,px-sel.x); sel.h=Math.max(.02,py-sel.y); }
+  else { sel.x=Math.min(drag.x0,px); sel.y=Math.min(drag.y0,py); sel.w=Math.abs(px-drag.x0); sel.h=Math.abs(py-drag.y0); }
+  drawSel();
+};
+aw.onpointerup=aw.onpointercancel=()=>{ drag=null; };
+
+try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}
+/* ---------- Mulai ---------- */
+(async function init(){
+  buildPages(); applyState();
+  const last=ls.get('lastBook',null);
+  if(last){
+    const rec=await getBook(last).catch(()=>null);
+    if(rec) openBook(last);
+  }
+})();
+})();
+</script>
+</body>
+</html>
